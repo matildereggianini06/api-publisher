@@ -8,6 +8,7 @@ client = AsyncMongoClient("localhost", 27017)
 db = client["publisher_db"]
 publishers_collection = db["publishers"]
 books_collection = db["books"]
+
 async def initialize():
     #cancello tutto e ripopolo il database
     await books_collection.delete_many({})
@@ -288,26 +289,122 @@ class PublisherHandler(tornado.web.RequestHandler):
 
 
 class BooksHandler(tornado.web.RequestHandler):
-  def get(self):
-      pass
+  async def get(self, publisher_id, books_id):
+        
+        # controllo l'id degli editori
+      
+        try:
+            oid=ObjectId(publisher_id)
+        except:
+            self.set_status(400)
+            self.write({"error":"id non valido"})
+            return
+        
+        check= await publishers_collection.find_one({"_id":oid})
+
+        if not check:
+             self.set_staus(400)
+             self.write({"error":"non trovato"})
+             return
+        
+        #   controllo id dei libri
+
+        try:
+            bid=ObjectId(books_id)
+        except:
+            self.set_status(400)
+            self.write({"error":"id non valido"})
+            return
+        
+        checkbook= await books_collection.find_one({"_id":bid}) #dizionario che vado a prendere dentro mongo
+
+        if not checkbook:
+             self.set_staus(400)
+             self.write({"error":"non trovato"})
+             return
+        
+        checkbook["_id"]=str(checkbook["_id"]) #oggetto dentro al dict che corrisponde a id, lo trasformo in stringa
+        self.write({"book id: ":checkbook})
 
 
-  def post(self):
-      pass
+  async def put(self, publisher_id, books_id):
+      # controllo l'id degli editori
+    
+        try:
+            oid=ObjectId(publisher_id)
+        except:
+            self.set_status(400)
+            self.write({"error":"id non valido"})
+            return
+        
+        check= await publishers_collection.find_one({"_id":oid})
 
+        if not check:
+             self.set_staus(400)
+             self.write({"error":"non trovato"})
+             return
+        
+        #   controllo id dei libri
 
+        try:
+            bid=ObjectId(books_id)
+        except:
+            self.set_status(400)
+            self.write({"error":"id non valido"})
+            return
+        
+        checkbook= await books_collection.find_one({"_id":bid}) #dizionario che vado a prendere dentro mongo
 
+        if not checkbook:
+             self.set_staus(400)
+             self.write({"error":"non trovato"})
+             return
+        
 
-  def put(self):
-      pass
+        #prendo il dizionario nuovo che è nel body
+        dati=tornado.escape.json_decode(self.request.body) 
+        await books_collection.update_one({"_id":bid}, {"$set":dati})
+        self.write({"messaggio: ":"libro sostituito"})
 
+        
+  async def delete(self, publisher_id, books_id):
+        # controllo l'id degli editori
+    
+        try:
+            oid=ObjectId(publisher_id)
+        except:
+            self.set_status(400)
+            self.write({"error":"id non valido"})
+            return
+        
+        check= await publishers_collection.find_one({"_id":oid})
 
+        if not check:
+             self.set_staus(400)
+             self.write({"error":"non trovato"})
+             return
+        
+        #   controllo id dei libri
 
+        try:
+            bid=ObjectId(books_id)
+        except:
+            self.set_status(400)
+            self.write({"error":"id non valido"})
+            return
+        
+        checkbook= await books_collection.find_one({"_id":bid}) #dizionario che vado a prendere dentro mongo
 
-  def delete(self):
-      pass
+        if not checkbook:
+             self.set_staus(400)
+             self.write({"error":"non trovato"})
+             return
+        
 
-
+        #prendo il dizionario nuovo che è nel body
+        dati=tornado.escape.json_decode(self.request.body) 
+        await books_collection.delete_one({"_id":bid})
+        self.write({"messaggio: ":"libro eliminato"})
 
 
 class BookHandler(tornado.web.RequestHandler):
