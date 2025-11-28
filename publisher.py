@@ -1,4 +1,5 @@
-import pymongo, tornado, asyncio, json, bson
+import pymongo, tornado, asyncio, json
+from bson import ObjectId
 from pymongo import AsyncMongoClient
 
 
@@ -183,46 +184,105 @@ class PublishersHandler(tornado.web.RequestHandler):
 
 
     async def post(self):
-        data=json.loads(self.request.body.decode()) #carico il body come dizionario
-        await publishers_collection.insert_one(data)
-        #controllare errori
+        try:
+            data = json.loads(self.request.body.decode())
+        except:
+            self.set_status(400)
+            self.write({"error": "JSON non valido"})
+            return
 
+        required = ["name", "founded_year", "country"]
+        if not all(k in data for k in required):
+            self.set_status(400)
+            self.write({"error": "Campi obbligatori mancanti"})
+            return
+
+        result = await publishers_collection.insert_one(data)
+
+        self.set_status(201)
+        self.write({
+            "message": "Casa editrice creata",
+            "publisher": serialize_document(result)
+        })
         
 
 class PublisherHandler(tornado.web.RequestHandler):
-  async def get(self): #leggo i dati dalla query string
-      name=self.get_argument("name", None)
-      anno=self.get_argument("founded_year", None)
-      paese=self.get_argument("country",None)
+  async def get(self, publisher_id): #leggo i dati dalla query string
+      
+        try:
+            oid=ObjectId(publisher_id)
+        except:
+            self.set_status(400)
+            self.write({"error":"id non valido"})
+            return
+        
+        check=await publishers_collection.find_one({"_id":oid})
+
+        if not check:
+             self.set_staus(400)
+             self.write({"error":"non trovato"})
+             return
+        
+        self.write({"publisher":serialize_document(check)})
 
 
-      editore={"name":name, "anno":anno,"country":paese}
-     
-      dict={}
-      publisher=publishers.find()
-      async for pb in publisher:
-          pb["_id"]=str(pb["_id"])
-         
-         
+  async def put(self,publisher_id):
+        #controllo id
+        try:
+            oid=ObjectId(publisher_id)
+        except:
+            self.set_status(400)
+            self.write({"error":"id non valido"})
+            return
+        
+        check=await publishers_collection.find_one({"_id":oid})
+
+        if not check:
+             self.set_staus(400)
+             self.write({"error":"non trovato"})
+             return
+        
+
+        #controllo json nel body deve essere completo
+        try:
+            data = json.loads(self.request.body.decode())
+        except:
+            self.set_status(400)
+            self.write({"error": "JSON non valido"})
+            return
+
+        required = ["name", "founded_year", "country"]
+        if not all(k in data for k in required):
+            self.set_status(400)
+            self.write({"error": "Campi obbligatori mancanti"})
+            return
+        
+        risultato=await publishers_collection.update_one({"_id":oid}, {"$set":data})
+        self.write({"risultato":serialize_document(risultato)})
 
 
-  async def post(self):
-      ris=await db.insert_one({"name":"Gigi","founded_year":1900, "country":"Venezuela"})
-      print(ris.inserted_id)
+  async def delete(self, publisher_id):
+        try:
+            oid=ObjectId(publisher_id)
+        except:
+            self.set_status(400)
+            self.write({"error":"id non valido"})
+            return
+       
+        check=await publishers_collection.find_one({"_id":oid})
 
+        if not check:
+             self.set_staus(400)
+             self.write({"error":"non trovato"})
+             return
+    
+        await publishers_collection.delete_one({"_id":oid})
 
+         #cancello anche tutti i suoi libri
 
+        await books_collection.delete_many({"publisher_id":oid})
 
-  async def put(self):
-      res=await db.update({"name":"Gigi"},{"$set":{"founded year":1800}}, {"country":"Venezuela"})
-      print(res)
-
-
-
-
-  async def delete(self):
-      res=await db.delete_one({"name":"Gigi"})
-      print(res.deleted_count)
+        self.write({"messaggio":"casa editrice e libri collegati eliminati"})
 
 
 
